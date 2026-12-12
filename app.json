@@ -7,6 +7,9 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
+    "experiments": {
+      "baseUrl": "/fittrack"
+    },
     "plugins": [
       "expo-router",
       "expo-status-bar",
