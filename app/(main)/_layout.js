@@ -43,7 +43,8 @@ export default function MainLayout() {
         tabBarInactiveTintColor: colors.muted,
         tabBarLabelStyle: {
           fontFamily: FONTS.regular,
-          fontSize: 10,
+          fontSize: 9,
+          textAlign: 'center',
         },
         tabBarIcon: ({ color, size }) => (
           <Ionicons
@@ -56,34 +57,56 @@ export default function MainLayout() {
     >
       <Tabs.Screen
         name="dashboard"
-        options={{ title: 'Ana Sayfa' }}
+        options={{
+          title: 'Ana Sayfa',
+          tabBarItemStyle: { flex: 1 },
+        }}
       />
 
       <Tabs.Screen
         name="aktivite"
-        options={{ title: 'Aktivite' }}
+        options={{
+          title: 'Aktivite',
+          tabBarItemStyle: { flex: 1 },
+        }}
       />
 
       <Tabs.Screen
         name="gecmis"
-        options={{ title: 'Geçmiş' }}
+        options={{
+          title: 'Geçmiş',
+          tabBarItemStyle: { flex: 1 },
+        }}
       />
 
       <Tabs.Screen
         name="rozetler"
-        options={{ title: 'Rozetler' }}
+        options={{
+          title: 'Rozetler',
+          tabBarItemStyle: { flex: 1 },
+        }}
       />
 
       <Tabs.Screen
         name="profil"
-        options={{ title: 'Profil' }}
+        options={{
+          title: 'Profil',
+          tabBarItemStyle: { flex: 1 },
+        }}
       />
 
       <Tabs.Screen
         name="sensorler"
         options={{
           title: 'Sensörler',
-          href: null,
+          tabBarButton: () => null,
+          tabBarItemStyle: {
+            width: 0,
+            minWidth: 0,
+            maxWidth: 0,
+            flex: 0,
+            overflow: 'hidden',
+          },
         }}
       />
 
@@ -91,7 +114,14 @@ export default function MainLayout() {
         name="istatistik"
         options={{
           title: 'İstatistikler',
-          href: null,
+          tabBarButton: () => null,
+          tabBarItemStyle: {
+            width: 0,
+            minWidth: 0,
+            maxWidth: 0,
+            flex: 0,
+            overflow: 'hidden',
+          },
         }}
       />
     </Tabs>

@@ -197,7 +197,7 @@ export default function Dashboard() {
       <Buton
         baslik="+ Yeni Aktivite"
         onPress={() =>
-          router.navigate('/aktivite')
+          router.push('/aktivite')
         }
       />
 
@@ -243,7 +243,7 @@ export default function Dashboard() {
           renk={colors.rose}
           metinRengi={colors.text}
           onPress={() =>
-            router.navigate('/rozetler')
+            router.push('/rozetler')
           }
         />
       </Kart>
@@ -253,7 +253,7 @@ export default function Dashboard() {
         renk={colors.lavender}
         metinRengi={colors.text}
         onPress={() =>
-          router.navigate('/gecmis')
+          router.push('/gecmis')
         }
       />
 
@@ -262,7 +262,7 @@ export default function Dashboard() {
         renk={colors.blue}
         metinRengi={colors.text}
         onPress={() =>
-          router.navigate('/istatistik')
+          router.push('/istatistik')
         }
       />
 
@@ -271,7 +271,7 @@ export default function Dashboard() {
         renk={colors.rose}
         metinRengi={colors.text}
         onPress={() =>
-          router.navigate('/sensorler')
+          router.push('/sensorler')
         }
       />
     </Sayfa>

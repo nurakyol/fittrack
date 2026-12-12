@@ -69,7 +69,7 @@ export default function Profil() {
     );
 
     setMinute(
-      String(profile?.reminderMinute ?? 0)
+      String(profile?.reminderMinute ?? 0).padStart(2, '0')
     );
   }, [profile, user]);
 
@@ -78,7 +78,8 @@ export default function Profil() {
 
     const dailyGoal = Number(goal);
     const h = Number(hour);
-    const m = Number(minute);
+    const cleanMinute = minute.trim() === '' ? '0' : minute.trim();
+    const m = Number(cleanMinute);
 
     if (!name.trim()) {
       Alert.alert('Adınızı giriniz.');
@@ -96,7 +97,6 @@ export default function Profil() {
 
     if (
       !hour.trim() ||
-      !minute.trim() ||
       !Number.isInteger(h) ||
       h < 0 ||
       h > 23 ||
@@ -145,11 +145,13 @@ export default function Profil() {
         displayName: name.trim(),
       });
 
+      setMinute(String(m).padStart(2, '0'));
       Alert.alert('Profil ayarları kaydedildi.');
-    } catch (error) {
+    } catch (err) {
+      console.log('Kaydetme hatası:', err);
       Alert.alert(
         'Ayarlar tamamen kaydedilemedi.',
-        'Firebase ve cihaz izinlerini kontrol ediniz.'
+        err?.message || 'Firebase ve cihaz izinlerini kontrol ediniz.'
       );
     } finally {
       setSaving(false);
@@ -168,8 +170,12 @@ export default function Profil() {
       } else {
         Alert.alert('Bildirim izni gerekli.');
       }
-    } catch (error) {
-      Alert.alert('Bildirim oluşturulamadı.');
+    } catch (err) {
+      console.log('Test bildirimi hatası:', err);
+      Alert.alert(
+        'Bildirim oluşturulamadı.',
+        err?.message || String(err)
+      );
     }
   }
 
@@ -188,7 +194,7 @@ export default function Profil() {
             try {
               await hatirlaticiIptal(user.uid);
               await signOut(auth);
-            } catch (error) {
+            } catch (err) {
               Alert.alert('Çıkış yapılamadı.');
             }
           },

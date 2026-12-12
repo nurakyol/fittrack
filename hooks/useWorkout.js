@@ -6,7 +6,10 @@ import {
 } from 'react';
 import { AppState } from 'react-native';
 import * as Location from 'expo-location';
-import { Pedometer } from 'expo-sensors';
+import {
+  Pedometer,
+  Accelerometer,
+} from 'expo-sensors';
 import {
   haversine,
   yerelTarih,
@@ -28,6 +31,7 @@ export function useWorkout() {
   const resources = useRef({
     gps: null,
     pedometer: null,
+    accelerometer: null,
     timer: null,
   });
 
@@ -35,17 +39,21 @@ export function useWorkout() {
     active: false,
     elapsed: 0,
     startTime: 0,
+    lastStartAt: 0,
     distance: 0,
     steps: 0,
     route: [],
     lastPoint: null,
     segment: 0,
     generation: 0,
+    pedometerGotEvent: false,
+    lastStepAt: 0,
   });
 
   const stopResources = useCallback(() => {
     resources.current.gps?.remove();
     resources.current.pedometer?.remove();
+    resources.current.accelerometer?.remove();
 
     if (resources.current.timer) {
       clearInterval(resources.current.timer);
@@ -54,47 +62,58 @@ export function useWorkout() {
     resources.current = {
       gps: null,
       pedometer: null,
+      accelerometer: null,
       timer: null,
     };
   }, []);
 
-  const pause = useCallback(() => {
-    const t = tracking.current;
+  const pause = useCallback(
+    (force = false) => {
+      const t = tracking.current;
 
-    t.generation += 1;
+      if (!force && t.active && Date.now() - t.lastStartAt < 1500) {
+        return;
+      }
 
-    if (t.active) {
-      t.elapsed += Date.now() - t.startTime;
-    }
+      t.generation += 1;
 
-    t.active = false;
-    t.lastPoint = null;
+      if (t.active) {
+        t.elapsed += Date.now() - t.startTime;
+      }
 
-    stopResources();
+      t.active = false;
+      t.lastPoint = null;
 
-    setSeconds(Math.floor(t.elapsed / 1000));
-    setStarting(false);
-    setGpsReady(false);
-    setStepSensor(false);
+      stopResources();
 
-    setStatus(old =>
-      old === 'running' ? 'paused' : old
-    );
-  }, [stopResources]);
+      setSeconds(Math.floor(t.elapsed / 1000));
+      setStarting(false);
+      setGpsReady(false);
+      setStepSensor(false);
+
+      setStatus(old =>
+        old === 'running' ? 'paused' : old
+      );
+    },
+    [stopResources]
+  );
 
   const reset = useCallback(() => {
-    pause();
+    pause(true);
 
     tracking.current = {
       active: false,
       elapsed: 0,
       startTime: 0,
+      lastStartAt: 0,
       distance: 0,
       steps: 0,
       route: [],
       lastPoint: null,
       segment: 0,
       generation: tracking.current.generation + 1,
+      pedometerGotEvent: false,
+      lastStepAt: 0,
     };
 
     setStatus('ready');
@@ -125,59 +144,48 @@ export function useWorkout() {
     const cancelled = () =>
       tracking.current.generation !== generation;
 
-    let locationAllowed = false;
-    let stepAllowed = false;
-
-    // Ön planda konum izni
-    try {
-      const permission =
-        await Location.requestForegroundPermissionsAsync();
-
-      locationAllowed =
-        permission.granted &&
-        await Location.hasServicesEnabledAsync();
-    } catch (error) {
-      locationAllowed = false;
-    }
-
-    if (cancelled()) return;
-
-    // Bisiklette adım sayılmaz.
-    if (type !== 'Bisiklet') {
-      try {
-        const available =
-          await Pedometer.isAvailableAsync();
-
-        if (available) {
-          const permission =
-            await Pedometer.requestPermissionsAsync();
-
-          stepAllowed = permission.granted;
-        }
-      } catch (error) {
-        stepAllowed = false;
-      }
-    }
-
-    if (cancelled()) return;
-
+    const now = Date.now();
     t.segment += 1;
     t.lastPoint = null;
     t.active = true;
-    t.startTime = Date.now();
+    t.startTime = now;
+    t.lastStartAt = now;
+    t.pedometerGotEvent = false;
 
     setStatus('running');
     setStarting(false);
 
+    if (resources.current.timer) {
+      clearInterval(resources.current.timer);
+    }
+
     resources.current.timer = setInterval(() => {
+      if (!t.active || cancelled()) return;
       setSeconds(
         Math.floor(
-          (t.elapsed + Date.now() - t.startTime) / 1000
+          (t.elapsed + (Date.now() - t.startTime)) / 1000
         )
       );
     }, 500);
 
-    // GPS dinleyicisi
+    let locationAllowed = false;
+
+    try {
+      const permission =
+        await Location.requestForegroundPermissionsAsync();
+      const servicesEnabled =
+        await Location.hasServicesEnabledAsync();
+
+      locationAllowed = Boolean(
+        permission?.granted && servicesEnabled
+      );
+    } catch (error) {
+      console.log('Konum hatası:', error?.message || error);
+      locationAllowed = false;
+    }
+
+    if (cancelled() || !t.active) return;
+
     if (locationAllowed) {
       try {
         const sub = await Location.watchPositionAsync(
@@ -215,14 +223,12 @@ export function useWorkout() {
 
               if (dt <= 0) return;
 
-              // Çok küçük GPS oynamalarını filtrele.
               if (meters < 3) return;
 
               const maxSpeed =
                 type === 'Bisiklet' ? 25 :
                 type === 'Koşu' ? 12 : 5;
 
-              // Örnek sıçrama / hız filtresi
               if (meters / dt > maxSpeed) return;
 
               t.distance += meters;
@@ -240,7 +246,6 @@ export function useWorkout() {
 
             setHasGPS(true);
 
-            // Görüntülenen rota örneklerini sınırla.
             if (t.route.length > 3000) {
               t.route = t.route.filter(
                 (_, i, all) =>
@@ -265,31 +270,81 @@ export function useWorkout() {
 
     if (cancelled() || !t.active) return;
 
-    // Adım sensörü dinleyicisi
-    if (stepAllowed) {
+    // Yürüyüş veya Koşu için adım sayar (Önce Pedometer, gelmezse İvmeölçer fallback)
+    if (type !== 'Bisiklet') {
+      const previousSteps = t.steps;
+
       try {
-        const previousSteps = t.steps;
+        const available = await Pedometer.isAvailableAsync();
+        if (available && typeof Pedometer.requestPermissionsAsync === 'function') {
+          await Promise.race([
+            Pedometer.requestPermissionsAsync(),
+            new Promise(resolve => setTimeout(() => resolve({ granted: true }), 1500)),
+          ]);
+        }
 
-        const sub = Pedometer.watchStepCount(result => {
-          if (!t.active || cancelled()) return;
+        if (available && !cancelled() && t.active) {
+          const pedSub = Pedometer.watchStepCount(result => {
+            if (!t.active || cancelled()) return;
+            const count = Number(result?.steps) || 0;
+            if (count > 0) {
+              t.pedometerGotEvent = true;
+            }
+            t.steps = previousSteps + count;
+            setSteps(t.steps);
+            setStepSensor(true);
+            setHasStepSensor(true);
+          });
 
-          t.steps = previousSteps + result.steps;
-
-          setSteps(t.steps);
-        });
-
-        resources.current.pedometer = sub;
-
-        setStepSensor(true);
-        setHasStepSensor(true);
+          resources.current.pedometer = pedSub;
+        }
       } catch (error) {
-        setStepSensor(false);
+        console.log('Pedometer hatası:', error?.message || error);
+      }
+
+      // İvmeölçer ile adım sayma (Expo Go / Pedometer sessiz kaldığında devreye girer)
+      try {
+        const accAvailable = await Accelerometer.isAvailableAsync();
+        if (accAvailable && !cancelled() && t.active) {
+          if (typeof Accelerometer.setUpdateInterval === 'function') {
+            Accelerometer.setUpdateInterval(150);
+          }
+
+          let wasAbove = false;
+          const threshold = type === 'Koşu' ? 1.55 : 1.28;
+
+          const accSub = Accelerometer.addListener(({ x = 0, y = 0, z = 0 }) => {
+            if (!t.active || cancelled()) return;
+            // Pedometer zaten aktif olarak adım üretiyorsa çift saymayı önle
+            if (t.pedometerGotEvent) return;
+
+            const mag = Math.hypot(x, y, z);
+            const nowMs = Date.now();
+
+            if (mag > threshold && !wasAbove && nowMs - t.lastStepAt > 280) {
+              wasAbove = true;
+              t.lastStepAt = nowMs;
+              t.steps += 1;
+              setSteps(t.steps);
+              setStepSensor(true);
+              setHasStepSensor(true);
+            } else if (mag < 1.1) {
+              wasAbove = false;
+            }
+          });
+
+          resources.current.accelerometer = accSub;
+          setStepSensor(true);
+          setHasStepSensor(true);
+        }
+      } catch (error) {
+        console.log('Accelerometer adım hatası:', error?.message || error);
       }
     }
   }
 
   function finish() {
-    pause();
+    pause(true);
     setStatus('finished');
   }
 
@@ -298,13 +353,12 @@ export function useWorkout() {
     setStatus('manual');
   }
 
-  // Arka plana geçince aktivite duraklatılır.
   useEffect(() => {
     const listener = AppState.addEventListener(
       'change',
       state => {
         if (state === 'background') {
-          pause();
+          pause(false);
         }
       }
     );
